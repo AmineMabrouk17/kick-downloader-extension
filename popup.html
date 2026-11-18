@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kick Downloader</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+
+<body>
+  <header>
+    <h2>Kick Downloader</h2>
+    <span id="status">Listening</span>
+  </header>
+
+  <section class="summary">
+    <div>
+      <strong id="count">0</strong>
+      <span>Detected URLs</span>
+    </div>
+    <div>
+      <strong id="masterCount">0</strong>
+      <span>Master playlists</span>
+    </div>
+  </section>
+
+  <section class="actions">
+    <button id="copyAll">Copy all commands</button>
+    <button id="refresh">Refresh</button>
+  </section>
+
+  <section>
+    <h3>Current tab detections</h3>
+    <div id="detections"></div>
+  </section>
+
+  <section>
+    <h3>Recent history</h3>
+    <div id="history"></div>
+  </section>
+
+  <footer>
+    <button id="clearHistory" class="danger">
+      Clear history
+    </button>
+  </footer>
+
+  <script src="popup.js"></script>
+</body>
+</html>

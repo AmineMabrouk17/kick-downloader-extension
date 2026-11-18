@@ -1,0 +1,23 @@
+# OS noise
+.DS_Store
+Thumbs.db
+
+# Editor / IDE
+.vscode/
+.idea/
+*.swp
+
+# Dependencies (none today, but keep node_modules out if added later)
+node_modules/
+
+# Build output
+dist/
+*.zip
+*.crx
+*.pem
+
+# Local captures / downloads
+*.mp4
+*.mkv
+*.m3u8
+*.ts

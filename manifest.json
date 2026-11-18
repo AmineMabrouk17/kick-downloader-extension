@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "name": "Kick HLS Downloader Assistant",
+  "version": "1.0.0",
+  "description": "Detect Kick HLS streams and generate yt-dlp PowerShell commands.",
+  "permissions": [
+    "webRequest",
+    "storage",
+    "tabs"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://kick.com/*",
+        "https://www.kick.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Kick Downloader"
+  }
+}
