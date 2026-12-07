@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Kick HLS Downloader Assistant",
-  "version": "1.0.0",
-  "description": "Detect Kick HLS streams and generate yt-dlp PowerShell commands.",
+  "name": "Stream Grabber — Kick & YouTube",
+  "version": "1.1.0",
+  "description": "Detect Kick HLS streams and YouTube videos, then generate yt-dlp commands with 720p/1080p quality and subtitle options.",
   "permissions": [
     "webRequest",
     "storage",
@@ -18,7 +18,10 @@
     {
       "matches": [
         "https://kick.com/*",
-        "https://www.kick.com/*"
+        "https://www.kick.com/*",
+        "https://www.youtube.com/*",
+        "https://youtube.com/*",
+        "https://m.youtube.com/*"
       ],
       "js": [
         "content.js"
@@ -28,6 +31,6 @@
   ],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Kick Downloader"
+    "default_title": "Stream Grabber"
   }
 }

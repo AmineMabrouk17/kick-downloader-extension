@@ -4,7 +4,8 @@ function isMasterPlaylist(url) {
   try {
     const parsed = new URL(url);
 
-    return /\/master\.m3u8$/i.test(parsed.pathname);
+    // Matches both /master.m3u8 and Kick's /kick-master.m3u8.
+    return /(^|\/)[^/]*master\.m3u8$/i.test(parsed.pathname);
   } catch {
     return false;
   }

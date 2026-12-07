@@ -1,14 +1,20 @@
-# Kick HLS Downloader Assistant
+# Stream Grabber
 
-A Chrome (Manifest V3) extension that watches the network requests of a Kick stream page, captures the HLS master playlist URL, and generates a ready-to-paste `yt-dlp` command so you can download the stream locally.
+![Stream Grabber popup](docs/popup-preview.png)
+
+A Chrome (Manifest V3) extension that watches Kick stream pages for HLS master playlists, reads the current YouTube video, and generates ready-to-paste `yt-dlp` PowerShell commands with selectable quality (720p / 1080p / best) and optional subtitles.
 
 ## How it works
 
-1. `background.js` listens to `webRequest.onBeforeRequest` and records any URL whose path ends in `/master.m3u8`.
+1. `background.js` listens to `webRequest.onBeforeRequest` and records any URL whose path ends in `master.m3u8`, including Kick's `/media/hls/kick-master.m3u8?aws.sessionId=...` form.
 2. `content.js` runs on `kick.com` and scrapes the stream title and channel name, sending them to the background worker (with a debounced `MutationObserver` so it stays current on Kick's SPA navigation).
-3. `popup.js` shows the detections for the active tab and copies either a single command or all of them.
+3. `popup.js` shows the detections for the active tab. On `youtube.com/watch`, `youtu.be` and Shorts pages it builds a YouTube entry directly from the tab, so no network capture is needed.
+4. The popup lets you pick:
+   - **Quality** — 360p, 480p, 720p, 1080p or best available.
+   - **Kick source URL** — the clean page URL (`https://kick.com/<channel>`) by default, or the raw master `.m3u8` as a fallback.
+   - **YouTube subtitles** — none, embedded in the MP4, or as separate `.srt` files, plus the subtitle languages.
 
-Detections are stored in `chrome.storage.local` (last 100 kept), and closed tabs have their context cleaned up automatically.
+Detections are stored in `chrome.storage.local` (last 100 kept), and closed tabs have their context cleaned up automatically. Popup settings are persisted too.
 
 ## Install
 
@@ -18,16 +24,18 @@ Detections are stored in `chrome.storage.local` (last 100 kept), and closed tabs
 
 ## Usage
 
-1. Open a live Kick stream and let the player start.
-2. Click the extension icon — the detected master playlist(s) appear under **Current tab detections**.
-3. Hit **Copy PowerShell command** (or **Copy all commands**).
+1. Kick: open a live stream and let the player start. Click the extension icon, choose quality, then **Copy PowerShell command**.
+2. YouTube: open a video, click the extension icon, choose quality and subtitle options, then copy the command.
+3. Paste the command into PowerShell. It assumes `yt-dlp.exe` lives at `C:\Users\Admin\Documents\yt-dlp.exe` and writes the `.mp4` next to it. Adjust `YT_DLP_PATH` and `OUTPUT_DIR` in `popup.js` if your setup differs.
 
-The command assumes `yt-dlp.exe` lives at `C:\Users\Admin\Documents\yt-dlp.exe` and writes the `.mp4` next to it. Adjust `ytDlpPath` and `outputPath` in `popup.js` if your setup differs.
-
-Generated command shape:
+Generated command shapes:
 
 ```powershell
-& 'C:\Users\Admin\Documents\yt-dlp.exe' -f 'bestvideo[height<=720]+bestaudio/best[height<=720]' --remux-video mp4 -o 'C:\Users\Admin\Documents\<title>.mp4' '<master.m3u8 url>'
+# Kick, clean page URL, 1080p
+& 'C:\Users\Admin\Documents\yt-dlp.exe' -f 'bestvideo[height<=1080]+bestaudio/best[height<=1080]' --remux-video mp4 -o 'C:\Users\Admin\Documents\<title>_1080p.mp4' 'https://kick.com/<channel>'
+
+# YouTube, 720p, embedded French + English subtitles
+& 'C:\Users\Admin\Documents\yt-dlp.exe' -f 'bestvideo[height<=720]+bestaudio/best[height<=720]' --remux-video mp4 --write-subs --write-auto-subs --sub-langs 'fr.*,en.*' --embed-subs -o 'C:\Users\Admin\Documents\<title>_720p.mp4' 'https://www.youtube.com/watch?v=<id>'
 ```
 
 ## Files
@@ -37,10 +45,12 @@ Generated command shape:
 | `manifest.json` | MV3 manifest, permissions, content script wiring |
 | `background.js` | Master playlist detection + tab context storage |
 | `content.js` | Title/channel scraping on Kick pages |
-| `popup.html` / `popup.css` / `popup.js` | Popup UI and command generation |
+| `popup.html` / `popup.css` / `popup.js` | Popup UI, settings, command generation |
 
 ## Notes
 
-- Only master playlists are captured (`/master.m3u8`), so sub-playlists and segments are ignored.
+- Requires `yt-dlp` and `ffmpeg` (`--remux-video` and subtitle embedding need ffmpeg).
+- The raw Kick master URL is signed (`aws.sessionId`) and expires; the clean page URL is the default. If `yt-dlp` cannot resolve a Kick page, switch **Kick source URL** to **Master .m3u8**.
+- YouTube subtitles use `--write-auto-subs`, so auto-generated captions are included when no manual subtitles exist.
 - Streams must be publicly accessible; this tool does not bypass any access controls.
 - Respect the streamer's terms and the platform's rules when downloading content.

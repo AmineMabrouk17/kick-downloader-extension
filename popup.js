@@ -1,7 +1,54 @@
+const DEFAULT_SETTINGS = {
+  quality: "1080",
+  source: "page",
+  subtitles: "none",
+  subLangs: "fr.*,en.*"
+};
+
+const QUALITY_FORMATS = {
+  best: "bestvideo+bestaudio/best",
+  "1080": "bestvideo[height<=1080]+bestaudio/best[height<=1080]",
+  "720": "bestvideo[height<=720]+bestaudio/best[height<=720]",
+  "480": "bestvideo[height<=480]+bestaudio/best[height<=480]",
+  "360": "bestvideo[height<=360]+bestaudio/best[height<=360]"
+};
+
+const SUBTITLE_HINTS = {
+  none: "No subtitles will be downloaded.",
+  embed: "Subtitles will be embedded in the MP4.",
+  sidecar: "Subtitles will be saved as .srt files next to the video."
+};
+
+const YT_DLP_PATH = "C:\\Users\\Admin\\Documents\\yt-dlp.exe";
+const OUTPUT_DIR = "C:\\Users\\Admin\\Documents";
+
+const COPY_ICON =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+  'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<rect x="9" y="9" width="13" height="13" rx="2"></rect>' +
+  '<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>' +
+  "</svg>";
+
+const CHECK_ICON =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" ' +
+  'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<path d="M20 6 9 17l-5-5"></path>' +
+  "</svg>";
+
 let currentTabId = null;
+let settings = { ...DEFAULT_SETTINGS };
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+
+  return node;
+}
 
 function sanitizeFilename(title) {
-  let name = (title || "Kick_Stream")
+  let name = (title || "Stream")
     .normalize("NFC")
     .replace(/\u00a0/g, " ")
     .replace(/[<>:"/\\|?*]/g, "")
@@ -12,7 +59,7 @@ function sanitizeFilename(title) {
     .trim()
     .slice(0, 120);
 
-  if (!name) name = "Kick_Stream";
+  if (!name) name = "Stream";
 
   if (/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)/i.test(name)) {
     name = "_" + name;
@@ -25,53 +72,282 @@ function quotePowerShell(value) {
   return "'" + value.replace(/'/g, "''") + "'";
 }
 
-function generateCommand(item, index, total) {
-  let filename = sanitizeFilename(item.title);
+// Drop empty query params (e.g. subtitle-languages=) but keep
+// signed params such as aws.sessionId that the CDN needs.
+function cleanMasterUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
 
-  if (total > 1) {
-    filename += `_${index + 1}`;
+    for (const key of [...parsed.searchParams.keys()]) {
+      if (parsed.searchParams.get(key) === "") {
+        parsed.searchParams.delete(key);
+      }
+    }
+
+    return parsed.toString();
+  } catch {
+    return rawUrl;
   }
+}
+
+function formatSelector() {
+  return QUALITY_FORMATS[settings.quality] || QUALITY_FORMATS.best;
+}
+
+function subtitleArgs() {
+  if (settings.subtitles === "none") return "";
+
+  let args =
+    " --write-subs --write-auto-subs --sub-langs " +
+    quotePowerShell(settings.subLangs);
+
+  if (settings.subtitles === "embed") {
+    args += " --embed-subs";
+  } else {
+    args += " --convert-subs srt";
+  }
+
+  return args;
+}
+
+function buildCommand({ url, title, isYouTube = false, index = 0, total = 1 }) {
+  let filename = sanitizeFilename(title);
+
+  if (total > 1) filename += `_${index + 1}`;
+  if (settings.quality !== "best") filename += `_${settings.quality}p`;
 
   filename += ".mp4";
 
-  const ytDlpPath = "C:\\Users\\Admin\\Documents\\yt-dlp.exe";
-  const outputPath = `C:\\Users\\Admin\\Documents\\${filename}`;
+  const outputPath = `${OUTPUT_DIR}\\${filename}`;
+  const subtitles = isYouTube ? subtitleArgs() : "";
 
-  return `& '${ytDlpPath}' -f 'bestvideo[height<=720]+bestaudio/best[height<=720]' --remux-video mp4 -o '${outputPath}' ${quotePowerShell(item.url)}`;
+  return `& '${YT_DLP_PATH}' -f '${formatSelector()}' --remux-video mp4${subtitles} -o '${outputPath}' ${quotePowerShell(url)}`;
 }
 
-function renderDetection(item) {
-  const card = document.createElement("div");
-  card.className = "detection";
+function getYouTubeVideo(tab) {
+  if (!tab?.url) return null;
 
-  const title = document.createElement("strong");
-  title.textContent = item.title;
+  try {
+    const parsed = new URL(tab.url);
+    const host = parsed.hostname.replace(/^(www|m)\./, "");
 
-  const type = document.createElement("span");
-  type.className = item.type === "master" ? "master" : "playlist";
-  type.textContent = item.type.toUpperCase();
+    let id = null;
 
-  const url = document.createElement("small");
-  url.textContent = item.url;
+    if (host === "youtube.com" && parsed.pathname === "/watch") {
+      id = parsed.searchParams.get("v");
+    } else if (host === "youtu.be") {
+      id = parsed.pathname.slice(1).split("/")[0];
+    } else if (host === "youtube.com" && parsed.pathname.startsWith("/shorts/")) {
+      id = parsed.pathname.split("/")[2];
+    }
 
-  const copy = document.createElement("button");
-  copy.className = "copy-button";
-  copy.textContent = "Copy PowerShell command";
+    if (!id) return null;
 
-  copy.addEventListener("click", async () => {
-    const command = generateCommand(item, 0, 1);
+    const title = (tab.title || "YouTube video")
+      .replace(/\s*-\s*YouTube$/i, "")
+      .trim();
 
-    await navigator.clipboard.writeText(command);
+    return {
+      id,
+      title,
+      url: `https://www.youtube.com/watch?v=${id}`
+    };
+  } catch {
+    return null;
+  }
+}
 
-    copy.textContent = "Copied!";
+function qualityLabel() {
+  return settings.quality === "best" ? "best" : `${settings.quality}p`;
+}
+
+function subtitleLabel() {
+  if (settings.subtitles === "embed") return "Subs embedded";
+  if (settings.subtitles === "sidecar") return "Subs .srt";
+  return "No subs";
+}
+
+function kickSourceUrl(item) {
+  if (settings.source === "page" && item.pageUrl) {
+    return item.pageUrl;
+  }
+
+  return cleanMasterUrl(item.url);
+}
+
+async function rememberYouTube(video, history) {
+  const exists = history.some(item =>
+    item.type === "youtube" &&
+    item.url === video.url
+  );
+
+  if (exists) return history;
+
+  history.unshift({
+    id: crypto.randomUUID(),
+    tabId: currentTabId,
+    url: video.url,
+    title: video.title,
+    username: "YouTube",
+    pageUrl: video.url,
+    type: "youtube",
+    platform: "youtube",
+    timestamp: Date.now()
   });
 
-  card.append(title, type, url, copy);
+  history = history.slice(0, 100);
+
+  await chrome.storage.local.set({ history });
+
+  return history;
+}
+
+async function copyText(command, button) {
+  try {
+    await navigator.clipboard.writeText(command);
+
+    const label = button.querySelector("span");
+    const original = label ? label.textContent : button.textContent;
+
+    button.classList.add("copied");
+
+    if (label) {
+      label.textContent = "Copied!";
+    } else {
+      button.textContent = "Copied!";
+    }
+
+    setTimeout(() => {
+      button.classList.remove("copied");
+
+      if (label) {
+        label.textContent = original;
+      } else {
+        button.textContent = original;
+      }
+    }, 1500);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+function createCopyButton(command) {
+  const button = el("button", "copy-button");
+  button.innerHTML = `${COPY_ICON}<span>Copy command</span>`;
+  button.addEventListener("click", () => copyText(command, button));
+
+  return button;
+}
+
+function createDetectionCard({ title, badge, platform, chips, url, command }) {
+  const card = el("article", "detection");
+
+  const head = el("div", "detection-head");
+  const titleNode = el("strong", "detection-title", title);
+  titleNode.title = title;
+  head.append(titleNode, badge);
+
+  const meta = el("div", "meta");
+  meta.append(el("span", `platform ${platform}`, platform === "youtube" ? "YouTube" : "Kick"));
+
+  for (const chipText of chips) {
+    meta.append(el("span", "chip", chipText));
+  }
+
+  const urlNode = el("div", "url", url);
+  urlNode.title = url;
+
+  card.append(head, meta, urlNode, createCopyButton(command));
 
   return card;
 }
 
-async function loadData() {
+function renderYouTube(video) {
+  const chips = [qualityLabel()];
+  if (settings.subtitles !== "none") {
+    chips.push(subtitleLabel());
+  }
+
+  return createDetectionCard({
+    title: video.title,
+    badge: el("span", "badge youtube", "YOUTUBE"),
+    platform: "youtube",
+    chips,
+    url: video.url,
+    command: buildCommand({
+      url: video.url,
+      title: video.title,
+      isYouTube: true
+    })
+  });
+}
+
+function renderDetection(item) {
+  const source = kickSourceUrl(item);
+  const type =
+    item.type === "master"
+      ? "master"
+      : item.type === "youtube"
+        ? "youtube"
+        : "playlist";
+
+  return createDetectionCard({
+    title: item.title,
+    badge: el("span", `badge ${type}`, type.toUpperCase()),
+    platform: item.platform === "youtube" ? "youtube" : "kick",
+    chips: [qualityLabel()],
+    url: source,
+    command: buildCommand({
+      url: source,
+      title: item.title
+    })
+  });
+}
+
+function renderHistoryItem(item) {
+  const row = el("div", "history-item");
+
+  const dot = el(
+    "span",
+    `history-dot ${item.type === "youtube" ? "youtube" : "kick"}`
+  );
+
+  const title = el("strong", "history-title", item.title || "Untitled");
+  title.title = item.title || "Untitled";
+
+  const date = el(
+    "small",
+    "history-date",
+    new Date(item.timestamp).toLocaleString()
+  );
+
+  row.append(dot, title, date);
+
+  return row;
+}
+
+function syncControls() {
+  document.getElementById("quality").value = settings.quality;
+  document.getElementById("source").value = settings.source;
+  document.getElementById("subtitles").value = settings.subtitles;
+  document.getElementById("subLangs").value = settings.subLangs;
+
+  updateSubtitleState();
+}
+
+function updateSubtitleState() {
+  document.getElementById("subLangs").disabled =
+    settings.subtitles === "none";
+
+  document.getElementById("subHint").textContent =
+    SUBTITLE_HINTS[settings.subtitles] || SUBTITLE_HINTS.none;
+}
+
+function saveSettings() {
+  chrome.storage.local.set({ settings });
+}
+
+async function loadData(readSettings = true) {
   const [tab] = await chrome.tabs.query({
     active: true,
     currentWindow: true
@@ -79,18 +355,46 @@ async function loadData() {
 
   currentTabId = tab?.id ?? null;
 
-  const data = await chrome.storage.local.get("history");
-  const history = data.history || [];
+  const tabHost = document.getElementById("tabHost");
 
+  if (tabHost) {
+    try {
+      tabHost.textContent = tab?.url
+        ? new URL(tab.url).hostname.replace(/^www\./, "")
+        : "—";
+    } catch {
+      tabHost.textContent = "—";
+    }
+  }
+
+  const data = await chrome.storage.local.get(["history", "settings"]);
+
+  if (readSettings) {
+    settings = { ...DEFAULT_SETTINGS, ...(data.settings || {}) };
+  }
+
+  syncControls();
+
+  let history = data.history || [];
+  const video = getYouTubeVideo(tab);
+
+  if (video) {
+    history = await rememberYouTube(video, history);
+  }
+
+  // YouTube is rendered from the live tab; ignore stored copies here
+  // so the current video does not appear twice.
   const current = history.filter(item =>
-    item.tabId === currentTabId
+    item.tabId === currentTabId &&
+    !(video && item.type === "youtube")
   );
 
   const masters = current.filter(item =>
     item.type === "master"
   );
 
-  document.getElementById("count").textContent = current.length;
+  document.getElementById("count").textContent =
+    current.length + (video ? 1 : 0);
   document.getElementById("masterCount").textContent = masters.length;
 
   const detections = document.getElementById("detections");
@@ -99,54 +403,105 @@ async function loadData() {
   detections.replaceChildren();
   recentHistory.replaceChildren();
 
-  if (!current.length) {
-    detections.innerHTML =
-      '<div class="empty">No HLS URLs detected yet. Start playing a Kick stream.</div>';
-  } else {
-    current.forEach(item => {
-      detections.appendChild(renderDetection(item));
-    });
+  if (video) {
+    detections.appendChild(renderYouTube(video));
+  }
+
+  current.forEach(item => {
+    detections.appendChild(renderDetection(item));
+  });
+
+  if (!current.length && !video) {
+    detections.innerHTML = `
+      <div class="empty">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="2" y="5" width="20" height="14" rx="3"></rect>
+          <path d="m10 9 5 3-5 3V9Z"></path>
+        </svg>
+        <strong>No media detected yet</strong>
+        <span>Play a Kick stream or open a YouTube video, then reopen this popup.</span>
+      </div>`;
   }
 
   history.slice(0, 10).forEach(item => {
-    const row = document.createElement("div");
-    row.className = "detection";
+    recentHistory.appendChild(renderHistoryItem(item));
+  });
+}
 
-    const title = document.createElement("strong");
-    title.textContent = item.title;
+for (const [elementId, key] of [
+  ["quality", "quality"],
+  ["source", "source"],
+  ["subtitles", "subtitles"],
+  ["subLangs", "subLangs"]
+]) {
+  document.getElementById(elementId).addEventListener("change", event => {
+    settings[key] = event.target.value;
 
-    const date = document.createElement("small");
-    date.textContent = new Date(item.timestamp).toLocaleString();
-
-    row.append(title, date);
-    recentHistory.appendChild(row);
+    updateSubtitleState();
+    saveSettings();
+    loadData(false);
   });
 }
 
 document.getElementById("copyAll").addEventListener("click", async () => {
+  const [tab] = await chrome.tabs.query({
+    active: true,
+    currentWindow: true
+  });
+
   const data = await chrome.storage.local.get("history");
+  const history = data.history || [];
 
-  const current = (data.history || []).filter(item =>
-    item.tabId === currentTabId
+  const current = history.filter(item =>
+    item.tabId === currentTabId &&
+    item.type !== "youtube"
   );
 
-  if (!current.length) return;
-
-  // Prefer master playlists when available.
   const masters = current.filter(item => item.type === "master");
-
   const selected = masters.length ? masters : current;
+  const video = getYouTubeVideo(tab);
 
-  const commands = selected.map((item, index) =>
-    generateCommand(item, index, selected.length)
-  );
+  const commands = [];
+
+  if (video) {
+    commands.push(
+      buildCommand({
+        url: video.url,
+        title: video.title,
+        isYouTube: true
+      })
+    );
+  }
+
+  selected.forEach((item, index) => {
+    commands.push(
+      buildCommand({
+        url: kickSourceUrl(item),
+        title: item.title,
+        index,
+        total: selected.length
+      })
+    );
+  });
+
+  if (!commands.length) return;
 
   await navigator.clipboard.writeText(commands.join(" ; "));
 
-  document.getElementById("copyAll").textContent = "Copied!";
+  const button = document.getElementById("copyAll");
+  const label = button.querySelector("span");
+  const original = label.textContent;
+
+  button.classList.add("copied");
+  label.textContent = "Copied!";
+
+  setTimeout(() => {
+    button.classList.remove("copied");
+    label.textContent = original;
+  }, 1500);
 });
 
-document.getElementById("refresh").addEventListener("click", loadData);
+document.getElementById("refresh").addEventListener("click", () => loadData());
 
 document.getElementById("clearHistory").addEventListener("click", async () => {
   if (!confirm("Delete all detection history?")) return;
