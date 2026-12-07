@@ -1,3 +1,6 @@
+
+
+
 <p align="center">
   <img src="icons/logo.png" width="112" alt="Stream Grabber logo">
 </p>
@@ -5,6 +8,7 @@
 # Stream Grabber
 
 ![Stream Grabber popup](docs/popup-preview.png)
+https://github.com/user-attachments/assets/6241eec0-8e1b-4731-a488-6827e9c3b9a0
 
 A Chrome (Manifest V3) extension that watches Kick stream pages for HLS master playlists, reads the current YouTube video, and generates ready-to-paste `yt-dlp` PowerShell commands with selectable quality (720p / 1080p / best) and optional subtitles.
 
