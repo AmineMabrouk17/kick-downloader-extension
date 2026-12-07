@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="icons/logo.png" width="112" alt="Stream Grabber logo">
+</p>
+
 # Stream Grabber
 
 ![Stream Grabber popup](docs/popup-preview.png)
