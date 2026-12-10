@@ -82,6 +82,14 @@
       </label>
     </div>
 
+    <label class="toggle">
+      <input type="checkbox" id="updateYtDlp">
+      <span>
+        <strong>Update yt-dlp before Kick download</strong>
+        <small>Prepends <code>&amp; '&lt;yt-dlp.exe&gt;' -U</code> to Kick commands, so yt-dlp is always current (fixes Kick <code>HTTP Error 405</code>).</small>
+      </span>
+    </label>
+
     <p class="settings-hint" id="subHint">
       No subtitles will be downloaded.
     </p>
@@ -116,8 +124,13 @@
   <div id="history"></div>
 
   <footer>
-    <button id="clearHistory" class="danger-link" type="button">Clear history</button>
-    <span class="version">v1.1</span>
+    <div class="footer-links">
+      <button id="updateYtDlpNow" class="link-btn" type="button" title="Copy the update command for the yt-dlp executable above">
+        Update yt-dlp
+      </button>
+      <button id="clearHistory" class="danger-link" type="button">Clear history</button>
+    </div>
+    <span class="version">v1.2</span>
   </footer>
 
   <script src="popup.js"></script>

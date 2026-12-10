@@ -2,7 +2,8 @@ const DEFAULT_SETTINGS = {
   quality: "1080",
   source: "page",
   subtitles: "none",
-  subLangs: "fr.*,en.*"
+  subLangs: "fr.*,en.*",
+  updateYtDlp: false
 };
 
 const QUALITY_FORMATS = {
@@ -21,6 +22,9 @@ const SUBTITLE_HINTS = {
 
 const YT_DLP_PATH = "C:\\Users\\Admin\\Documents\\yt-dlp.exe";
 const OUTPUT_DIR = "C:\\Users\\Admin\\Documents";
+
+// Kick serves HLS; parallel fragment downloads make VODs much faster.
+const CONCURRENT_FRAGMENTS = 8;
 
 const COPY_ICON =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
@@ -120,8 +124,39 @@ function buildCommand({ url, title, isYouTube = false, index = 0, total = 1 }) {
 
   const outputPath = `${OUTPUT_DIR}\\${filename}`;
   const subtitles = isYouTube ? subtitleArgs() : "";
+  const fragments = isYouTube ? "" : ` -N ${CONCURRENT_FRAGMENTS}`;
 
-  return `& '${YT_DLP_PATH}' -f '${formatSelector()}' --remux-video mp4${subtitles} -o '${outputPath}' ${quotePowerShell(url)}`;
+  // Always target the configured executable, never a bare `yt-dlp --update`:
+  // a pip-installed yt-dlp earlier in PATH would otherwise be updated instead.
+  const updatePrefix =
+    !isYouTube && settings.updateYtDlp
+      ? `${ytDlpUpdateCommand()} ; `
+      : "";
+
+  return (
+    updatePrefix +
+    `& ${quotePowerShell(YT_DLP_PATH)} -f ${quotePowerShell(formatSelector())}` +
+    `${fragments} --remux-video mp4${subtitles} -o ${quotePowerShell(outputPath)} ` +
+    quotePowerShell(url)
+  );
+}
+
+function ytDlpUpdateCommand() {
+  return `& ${quotePowerShell(YT_DLP_PATH)} -U`;
+}
+
+function kickPagePath(item) {
+  const raw = item.pageUrl || "";
+
+  try {
+    return new URL(raw).pathname;
+  } catch {
+    return raw;
+  }
+}
+
+function isKickVod(item) {
+  return /\/videos\//i.test(kickPagePath(item));
 }
 
 function getYouTubeVideo(tab) {
@@ -291,11 +326,14 @@ function renderDetection(item) {
         ? "youtube"
         : "playlist";
 
+  const chips = [qualityLabel()];
+  if (isKickVod(item)) chips.push("VOD");
+
   return createDetectionCard({
     title: item.title,
     badge: el("span", `badge ${type}`, type.toUpperCase()),
     platform: item.platform === "youtube" ? "youtube" : "kick",
-    chips: [qualityLabel()],
+    chips,
     url: source,
     command: buildCommand({
       url: source,
@@ -331,6 +369,7 @@ function syncControls() {
   document.getElementById("source").value = settings.source;
   document.getElementById("subtitles").value = settings.subtitles;
   document.getElementById("subLangs").value = settings.subLangs;
+  document.getElementById("updateYtDlp").checked = !!settings.updateYtDlp;
 
   updateSubtitleState();
 }
@@ -457,8 +496,17 @@ document.getElementById("copyAll").addEventListener("click", async () => {
     item.type !== "youtube"
   );
 
-  const masters = current.filter(item => item.type === "master");
-  const selected = masters.length ? masters : current;
+  // VOD master URLs expire quickly; prefer the clean /videos/<id> page when
+  // the tab is a VOD. Otherwise keep preferring the captured master playlist.
+  const vodPages = current.filter(isKickVod);
+  const masters = current.filter(item =>
+    item.type === "master" && !isKickVod(item)
+  );
+  const selected = vodPages.length
+    ? vodPages
+    : masters.length
+      ? masters
+      : current;
   const video = getYouTubeVideo(tab);
 
   const commands = [];
@@ -502,6 +550,18 @@ document.getElementById("copyAll").addEventListener("click", async () => {
 });
 
 document.getElementById("refresh").addEventListener("click", () => loadData());
+
+// Copy the exact update command, e.g. & 'C:\Users\Admin\Documents\yt-dlp.exe' -U
+// Using the executable avoids the "installed with pip" error from `yt-dlp --update`.
+document.getElementById("updateYtDlpNow").addEventListener("click", event => {
+  copyText(ytDlpUpdateCommand(), event.currentTarget);
+});
+
+document.getElementById("updateYtDlp").addEventListener("change", event => {
+  settings.updateYtDlp = event.target.checked;
+  saveSettings();
+  loadData(false);
+});
 
 document.getElementById("clearHistory").addEventListener("click", async () => {
   if (!confirm("Delete all detection history?")) return;

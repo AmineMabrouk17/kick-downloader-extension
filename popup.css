@@ -236,6 +236,63 @@ body::-webkit-scrollbar-track {
   line-height: 1.4;
 }
 
+/* ---------- Toggle option ---------- */
+
+.toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 8px 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: rgba(59, 130, 246, 0.05);
+  cursor: pointer;
+}
+
+.toggle:hover {
+  border-color: var(--border-strong);
+}
+
+.toggle input {
+  width: 13px;
+  height: 13px;
+  margin: 1px 0 0;
+  flex: none;
+  accent-color: var(--blue);
+  cursor: pointer;
+}
+
+.toggle input:focus-visible {
+  outline: 2px solid rgba(59, 130, 246, 0.6);
+  outline-offset: 2px;
+}
+
+.toggle span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.toggle strong {
+  color: var(--text);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.toggle small {
+  color: var(--muted-2);
+  font-size: 9px;
+  line-height: 1.4;
+}
+
+.toggle code {
+  font-family: ui-monospace, Consolas, "Courier New", monospace;
+  font-size: 8.5px;
+  color: var(--muted);
+}
+
 /* ---------- Buttons ---------- */
 
 .btn {
@@ -585,6 +642,38 @@ footer {
   margin-top: 14px;
   padding-top: 10px;
   border-top: 1px solid var(--border);
+}
+
+.footer-links {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.link-btn {
+  padding: 2px;
+  border: 0;
+  background: none;
+  color: #93c5fd;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.link-btn:hover {
+  color: #fff;
+}
+
+.link-btn:focus-visible {
+  outline: 2px solid rgba(59, 130, 246, 0.6);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.link-btn.copied {
+  color: #86efac;
+  font-weight: 700;
 }
 
 .danger-link {
